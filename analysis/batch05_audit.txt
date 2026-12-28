@@ -1,0 +1,5 @@
+BATCH: 05
+BACKUP_REF: ~/prem_backup (7 files)
+SHA256_APK: 5340f3a1a01b4bfb2e9148dff76a62bb4578b5d2f73d28219aa3dd42c38b740f
+CIRCULAR_RETRY_MODEL: reuse_session_no_reauth
+NEXT_CHECK: live_terminal_or_diff_only

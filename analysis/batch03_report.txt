@@ -1,0 +1,7 @@
+APK_SHA256: 5340f3a1a01b4bfb2e9148dff76a62bb4578b5d2f73d28219aa3dd42c38b740f
+ADB_MODE: unavailable_no_wireless_debug
+APP_IMY_ENTRIES: 2 (accounts.json, launcher.pyc)
+ACCOUNTS_COUNT: 4
+BACKEND_STACK: Firebase Firestore + Remote Config + Installations
+URL_HITS: 12
+FINAL_LOCK_NOTE: client_side_numeric_clan_id_validation_verified

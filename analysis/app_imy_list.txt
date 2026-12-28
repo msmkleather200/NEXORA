@@ -1,0 +1,7 @@
+Archive:  /data/data/com.termux/files/home/prem_work/app.imy
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+      498  1980-02-01 00:00   accounts.json
+     6234  1980-02-01 00:00   launcher.pyc
+---------                     -------
+     6732                     2 files

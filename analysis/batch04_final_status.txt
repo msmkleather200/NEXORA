@@ -1,0 +1,5 @@
+BATCH: 04
+RUNTIME_NOTE_STATUS: no_new_terminal_output
+RETRY_SPEC_REF: batch04_retry_spec.txt
+FIREBASE_STACK_CONFIRMED: Firestore, Remote Config, Installations
+FINAL_VERDICT: client_validation_passed_silent_or_unlogged_post_gate

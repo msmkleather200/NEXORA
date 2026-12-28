@@ -1,0 +1,5 @@
+BATCH: 04
+PREREQ_LOCK: client_side_numeric_clan_id_validation_verified
+RUNTIME_TRIGGER: valid_numeric_clan_id_start
+UI_TERMINAL_LINES: pending_manual_copy_log
+FIREBASE_TARGETS: firestore.googleapis.com, firebaseremoteconfig.googleapis.com, firebaseinstallations.googleapis.com

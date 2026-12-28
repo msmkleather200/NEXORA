@@ -1,0 +1,2 @@
+SHA256: 5340f3a1a01b4bfb2e9148dff76a62bb4578b5d2f73d28219aa3dd42c38b740f  /data/data/com.termux/files/home/prem_work/PREM SIR GLORY KING_2.7_work.apk
+DEX hits: 60
