@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "601091758324",
+    "project_id": "nexora-control-603e4",
+    "storage_bucket": "nexora-control-603e4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:601091758324:android:3d1222af6b54d07317e6a1",
+        "android_client_info": {
+          "package_name": "com.nexora.control"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCQXUml9ZpbgAnMZoxMt0PlUEI-gRha1pk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

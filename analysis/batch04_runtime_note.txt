@@ -1,5 +1,0 @@
-BATCH: 04
-PREREQ_LOCK: client_side_numeric_clan_id_validation_verified
-RUNTIME_INPUT: valid_numeric_clan_id_submitted
-LIVE_TERMINAL_SANITIZED: no_new_terminal_output
-STATUS: awaiting_post_validation_response

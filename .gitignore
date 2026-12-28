@@ -1,2 +1,15 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.jks
+*.keystore
+.env
 accounts.json
 app.imy
+
+# Old project and analysis files
+*.7z
+analysis/
+extracted/
+original/
