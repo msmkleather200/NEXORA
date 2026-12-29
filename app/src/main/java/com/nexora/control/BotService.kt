@@ -71,6 +71,7 @@ class BotService : Service() {
             val runtime = ensurePython().getModule("nexora_runtime")
             val diagnostics = runtime.callAttr("runtime_status")
             appendLog("Embedded Python " + diagnostics.callAttr("get", "python_version") + ".")
+            appendLog("Validated server allowlist entries: " + diagnostics.callAttr("get", "server_allowlist_entries") + ".")
             val result = runtime.callAttr("start_bot", clan, region)
             val didStart = result.callAttr("get", "started").toBoolean()
             val code = result.callAttr("get", "code").toString()

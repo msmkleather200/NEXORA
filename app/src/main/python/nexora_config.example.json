@@ -1,0 +1,13 @@
+{
+  "server_access_allowlist": [
+    "37.111.215.243"
+  ],
+  "account_label": {
+    "serial": "Rifat/6474",
+    "bio": "Rifat/boss"
+  },
+  "service": {
+    "provider": "BD",
+    "adapter_configured": false
+  }
+}

@@ -34,6 +34,9 @@ jobs:
         with:
           gradle-version: '8.13'
 
+      - name: Test Python engine configuration
+        run: python3 -m unittest discover -s app/src/main/python -p "test_*.py"
+
       - name: Build APK
         run: gradle assembleDebug
 
