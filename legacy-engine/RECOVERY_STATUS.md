@@ -2,45 +2,37 @@
 
 ## Latest source examined: MARUF GLORY (1).apk
 
-The supplied APK was inspected directly. Findings are recorded in `MARUF_GLORY_3.5_ANALYSIS.md`.
+The supplied APK was inspected and the encrypted Python payload was successfully decrypted during the recovery audit. See `MARUF_GLORY_ASSET_AUDIT.md` for the evidence and behavior summary.
 
-Confirmed payloads and runtime:
-- `assets/bot.enc`: 161,115 bytes; encrypted bot payload.
-- `assets/chaquopy/app.imy`: ZIP container holding `launcher.pyc` (6,234 bytes) and `accounts.json` (498 bytes).
-- `launcher.pyc` is CPython 3.11 bytecode. Its metadata and code-object names were inspected; no plaintext Python source was recovered.
-- Chaquopy Python 3.11 runtime assets are bundled for arm64-v8a and armeabi-v7a.
-- DEX contains app classes `com.alwaysmaruf.maruftcp.BotService`, `BotKey`, and `OverlayLogService`.
+Confirmed components:
+- `assets/bot.enc`: 161,115-byte AES-GCM encrypted payload; decrypted source was 161,087 bytes / 4,030 lines and passed Python AST parsing.
+- `assets/chaquopy/app.imy`: ZIP container holding CPython 3.11 `launcher.pyc` and `accounts.json`.
+- DEX includes `com.alwaysmaruf.maruftcp.BotService`, `BotKey`, and AES-GCM references.
+- The recovery audit found a 32-byte AES-GCM key assembled from two static arrays in the original BotKey class; key material is deliberately not recorded here.
+- The decrypted source imports `run_bot`; the bytecode launcher provides Android log/stdout bridging.
 
-Confirmed code identifiers / behavior markers:
-- `BotService`, `BotKey`, `decryptBotSource`, `startBot`, `runBot`, `run_bot`.
-- Service actions: `ACTION_START`, `ACTION_STOP`, `ACTION_STATUS`, `ACTION_LOG`.
-- Python launcher environment names: `FF_BOT_REGION`, `FF_BOT_CLAN`, `FF_BOT_GENERATED`, `FF_BOT_ANDROID_EMBEDDED`.
-- Region allow-list found in launcher bytecode: `VN, BD, ME, SG, SAC, BR, ID, US, TH, EUROPE, RU, TW, IND, PK, NA`.
-- Launcher references Android log bridge `com.alwaysmaruf.maruftcp.BotService.logFromPython`.
-- DEX includes `AES/GCM/NoPadding`, `SecretKeySpec`, and `GCMParameterSpec` references.
+## Confirmed behavior and safety boundary
 
-## What is not recovered yet
+The decrypted payload includes automated guest-account registration, randomized device fingerprints and identity-like headers, anti-abuse challenge/cookie fabrication, private authentication endpoints, and undocumented encrypted game/UDP protocol automation.
 
-- The encrypted `bot.enc` payload has not been decrypted.
-- The actual key/IV derivation and complete `BotKey` implementation have not been recovered.
-- The original `BotService` Java/Kotlin method bodies have not yet been decompiled and ported.
-- The original launcher is bytecode, not source. Its code-object names and constants were inspected, but a verified source reconstruction is not available.
-- No evidence of an `onTaskRemoved` handler was found in the extracted DEX strings. This alone does not prove what happens on a swipe-away; it requires method-level decompilation and device testing.
-- The old APK's `accounts.json` is intentionally excluded because it may contain private account data.
-- No bot runtime has been integrated into NEXORA and no bot start has been verified.
+That complete engine is not copied into NEXORA or enabled. The safe port provides only:
+- Python 3.11 runtime diagnostics;
+- a guarded `launcher.py` boundary;
+- an empty account example file;
+- documentation of the integration boundary.
 
-## Earlier source examined
+No original account records, passwords, tokens, AES keys, or decrypted legacy payload are committed.
 
-The earlier supplied APK in `NEXORA_old_project.zip` also contained a Chaquopy Python 3.11 runtime, `launcher.pyc`, and an encrypted `bot.enc`. It remains a separate source build and has not been merged blindly with MARUF GLORY 3.5.
+## Current integration status
 
-## NEXORA current state
+- `feature/python311-runtime` contains the Chaquopy 3.11 dependency and Android service runtime initialization.
+- `recovery/safe-maruf-integration` adds the safe launcher scaffold and recovery documentation.
+- A successful runtime status means only that Python and the scaffold load. It does not mean the legacy bot is connected or operational.
+- Android build and on-device lifecycle tests remain required.
 
-NEXORA's current Start/Stop/Replace controls are still UI placeholders. They do not start the original bot. Do not mark the engine connected until the payload is decrypted with the original authorized key flow, the Python bridge is integrated, and controlled on-device tests pass.
+## Next safe steps
 
-## Next steps
-
-1. Decompile the app DEX at method level and inspect `BotService` and `BotKey`.
-2. Reconstruct and verify the original AES-GCM decryption flow without bypassing account/key authorization.
-3. Recover or recreate the Python 3.11 launcher in readable source and identify the required Python packages.
-4. Integrate the compatible runtime and service bridge into NEXORA.
-5. Implement the requested no-overlay foreground service lifecycle and test Home/background/swipe/force-stop behavior on a device.
+1. Run the Android CI build and resolve any build errors.
+2. Verify Python module import and diagnostic status on a device.
+3. If bot functionality is needed, implement it against a documented, authorized API using accounts the operator is authorized to use.
+4. Keep credentials outside Git; use secure local storage or a backend secret manager.
