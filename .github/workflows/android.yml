@@ -3,7 +3,7 @@ name: NEXORA Android Build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/python311-runtime]
 
 jobs:
   build:
