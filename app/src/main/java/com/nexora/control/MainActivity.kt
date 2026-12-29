@@ -1,12 +1,16 @@
 package com.nexora.control
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -20,16 +24,63 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var logView: TextView
     private lateinit var logPanel: LinearLayout
+    private var receiverRegistered = false
+
     private val prefs by lazy { getSharedPreferences("nexora_control", Context.MODE_PRIVATE) }
     private val regions = listOf(
         "Automatic", "Bangladesh (BD)", "India (IN)", "Singapore (SG)",
         "Indonesia (ID)", "Brazil (BR)", "Europe (EU)", "North America (NA)"
     )
 
+    private val engineReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                BotService.ACTION_LOG -> appendLog(intent.getStringExtra("line") ?: "")
+                BotService.ACTION_STATUS -> {
+                    val status = intent.getStringExtra("status") ?: "UNKNOWN"
+                    if (::statusView.isInitialized) statusView.text = "● $status"
+                    appendLog("STATUS: $status")
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         auth = FirebaseAuth.getInstance()
         if (auth.currentUser == null) showLogin() else showDashboard()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!receiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(BotService.ACTION_LOG)
+                addAction(BotService.ACTION_STATUS)
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(engineReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(engineReceiver, filter)
+            }
+            receiverRegistered = true
+        }
+        if (::statusView.isInitialized) {
+            statusView.text = "● " + (prefs.getString("engine_status", "ENGINE NOT CONNECTED") ?: "ENGINE NOT CONNECTED")
+        }
+        if (::logView.isInitialized) {
+            val saved = prefs.getString("engine_logs", "").orEmpty()
+            if (saved.isNotBlank()) logView.text = saved
+        }
+    }
+
+    override fun onPause() {
+        if (receiverRegistered) {
+            unregisterReceiver(engineReceiver)
+            receiverRegistered = false
+        }
+        super.onPause()
     }
 
     private fun showLogin() {
@@ -98,13 +149,16 @@ class MainActivity : Activity() {
         content.addView(regionSpinner, LinearLayout.LayoutParams(-1, dp(52)))
         space(content, 12)
 
-        statusView = label("● ENGINE NOT CONNECTED", 15f, 0xFFFFE34D.toInt(), true)
+        statusView = label(
+            "● " + (prefs.getString("engine_status", "ENGINE NOT CONNECTED") ?: "ENGINE NOT CONNECTED"),
+            15f, 0xFFFFE34D.toInt(), true
+        )
         content.addView(statusView)
         space(content, 12)
 
         val startStop = horizontal(content)
-        startStop.addView(action("▶  START", 0xFF078B60.toInt()) { engineMissing("START") }, weight())
-        startStop.addView(action("■  STOP", 0xFFB52D43.toInt()) { engineMissing("STOP") }, weight())
+        startStop.addView(action("▶  START", 0xFF078B60.toInt()) { startEngine() }, weight())
+        startStop.addView(action("■  STOP", 0xFFB52D43.toInt()) { stopEngine() }, weight())
         val floating = action("▣  FLOATING LOG", 0xFF5140A5.toInt()) {
             logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
@@ -122,8 +176,9 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = rounded(0xFF030711.toInt(), 0xFF25334B.toInt(), 1f, 14f)
         }
+        val savedLogs = prefs.getString("engine_logs", "").orEmpty()
         logView = label(
-            "NEXORA ready.\nLogin successful.\nEngine not connected.\nWaiting for recovered bot runtime...",
+            if (savedLogs.isBlank()) "NEXORA ready.\nAndroid service foundation not started.\nBot runtime not connected." else savedLogs,
             12f, 0xFFE0E6F0.toInt(), false, Gravity.START
         ).apply { typeface = Typeface.MONOSPACE }
         logPanel.addView(logView)
@@ -131,7 +186,9 @@ class MainActivity : Activity() {
         space(content, 10)
         val copyReplace = horizontal(content)
         copyReplace.addView(action("COPY", 0xFF26364F.toInt()) { copyLog() }, weight())
-        copyReplace.addView(action("REPLACE", 0xFF5140A5.toInt()) { engineMissing("REPLACE") }, weight())
+        copyReplace.addView(action("REPLACE", 0xFF5140A5.toInt()) {
+            appendLog("[REPLACE] No alternate authorized bot runtime is configured yet.")
+        }, weight())
 
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -148,17 +205,50 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun engineMissing(action: String) {
-        prefs.edit().putString("clan_id", clanInput.text.toString().trim())
-            .putString("region", regionSpinner.selectedItem?.toString() ?: "Automatic").apply()
-        statusView.text = "● ENGINE NOT CONNECTED"
-        logView.append("\n[$action] Cannot run: original bot engine is not integrated yet.")
+    private fun startEngine() {
+        val clan = clanInput.text.toString().trim()
+        if (clan.isEmpty() || !clan.all(Char::isDigit)) {
+            statusView.text = "● INVALID CLAN ID"
+            appendLog("[START] Clan ID must contain digits only.")
+            return
+        }
+        val selected = regionSpinner.selectedItem?.toString() ?: "Automatic"
+        val region = if (selected == "Automatic") "BD" else selected.substringAfterLast("(").substringBefore(")")
+        prefs.edit().putString("clan_id", clan).putString("region", selected).apply()
+        val serviceIntent = Intent(this, BotService::class.java).apply {
+            action = BotService.ACTION_START
+            putExtra(BotService.EXTRA_CLAN_ID, clan)
+            putExtra(BotService.EXTRA_REGION, region)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+            statusView.text = "● STARTING SERVICE"
+            appendLog("[START] Foreground service request sent. Bot runtime is not connected yet.")
+        } catch (error: Throwable) {
+            statusView.text = "● SERVICE ERROR"
+            appendLog("[START ERROR] ${error.javaClass.simpleName}: ${error.message}")
+        }
+    }
+
+    private fun stopEngine() {
+        val serviceIntent = Intent(this, BotService::class.java).setAction(BotService.ACTION_STOP)
+        try {
+            startService(serviceIntent)
+            statusView.text = "● STOPPING"
+        } catch (error: Throwable) {
+            appendLog("[STOP ERROR] ${error.javaClass.simpleName}: ${error.message}")
+        }
+    }
+
+    private fun appendLog(line: String) {
+        if (line.isBlank()) return
+        if (::logView.isInitialized) logView.append("\n$line")
     }
 
     private fun copyLog() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("NEXORA log", logView.text.toString()))
-        logView.append("\n[LOG] Copied to clipboard.")
+        clipboard.setPrimaryClip(ClipData.newPlainText("NEXORA log", if (::logView.isInitialized) logView.text.toString() else ""))
+        appendLog("[LOG] Copied to clipboard.")
     }
 
     private fun horizontal(parent: LinearLayout) = LinearLayout(this).apply {
