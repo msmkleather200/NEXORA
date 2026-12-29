@@ -1,9 +1,9 @@
-"""NEXORA embedded Python runtime smoke test."""
+"""NEXORA embedded Python runtime bridge."""
 import sys
+import launcher
+
 
 def runtime_status():
-    return {
-        "ready": True,
-        "python_version": sys.version.split()[0],
-        "engine": "NOT_CONNECTED",
-    }
+    status = launcher.runtime_status()
+    status["python_version"] = sys.version.split()[0]
+    return status
