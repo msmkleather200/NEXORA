@@ -1,42 +1,45 @@
-"""NEXORA safe launcher scaffold.
+"""NEXORA safe launcher and authorized sender boundary.
 
-This file is an integration boundary, not a port of the legacy game bot.
-It deliberately does not create accounts, spoof device identity, bypass
-anti-abuse challenges, or call undocumented/private game endpoints.
+No account registration, device spoofing, anti-abuse bypass, private game API,
+or undocumented game protocol is implemented here. A documented adapter must
+be supplied before any outbound data transmission can be enabled.
 """
 from __future__ import annotations
-
 import sys
 from typing import Any
-
+_running = False
+_active_clan = ""
+_active_region = ""
 
 def runtime_status() -> dict[str, Any]:
-    """Return diagnostics consumed by the Android BotService."""
-    return {
-        "ready": True,
-        "python_version": sys.version.split()[0],
-        "engine": "SAFE_SCAFFOLD_ONLY",
-        "legacy_payload_connected": False,
-        "authorized_api_configured": False,
-    }
+    return {"ready": True, "python_version": sys.version.split()[0],
+            "engine": "SAFE_SENDER_BRIDGE", "running": _running,
+            "clan_id": _active_clan, "region": _active_region,
+            "legacy_payload_connected": False, "authorized_api_configured": False}
 
-
-def run_bot(clan_id: str, region: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Refuse to start until a documented, authorized API adapter is supplied.
-
-    This prevents the app from accidentally treating the recovered legacy
-    payload as an enabled engine.
-    """
+def start_bot(clan_id: str, region: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Fail closed until the documented BD API adapter and payload schema are supplied."""
+    global _running, _active_clan, _active_region
     del config
-    if not str(clan_id).strip().isdigit():
-        return {"started": False, "code": "INVALID_CLAN_ID"}
-    if not str(region).strip():
-        return {"started": False, "code": "REGION_REQUIRED"}
-    return {
-        "started": False,
-        "code": "AUTHORIZED_API_NOT_CONFIGURED",
-        "message": (
-            "The safe launcher is installed, but no documented and authorized "
-            "service adapter has been configured."
-        ),
-    }
+    clan = str(clan_id).strip()
+    selected_region = str(region).strip().upper()
+    if not clan.isdigit():
+        return {"started": False, "code": "INVALID_CLAN_ID", "message": "Clan ID must contain digits only."}
+    if not selected_region:
+        return {"started": False, "code": "REGION_REQUIRED", "message": "A region is required."}
+    _active_clan, _active_region = clan, selected_region
+    _running = False
+    return {"started": False, "code": "AUTHORIZED_API_NOT_CONFIGURED",
+            "message": "Start/Stop and log bridge are connected. Automatic sending is waiting for the documented BD service API and payload schema."}
+
+def stop_bot() -> dict[str, Any]:
+    global _running, _active_clan, _active_region
+    was_running = _running
+    _running, _active_clan, _active_region = False, "", ""
+    return {"stopped": True, "was_running": was_running, "message": "Sender bridge stopped."}
+
+def send_data(payload: dict[str, Any], config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Safe sender entry point; refuses to send to an unknown endpoint."""
+    del payload, config
+    return {"sent": False, "code": "AUTHORIZED_API_NOT_CONFIGURED",
+            "message": "No documented authorized sender adapter is configured."}
