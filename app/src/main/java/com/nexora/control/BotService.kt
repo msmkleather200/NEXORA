@@ -8,6 +8,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
 
 /**
  * NEXORA foreground-service foundation.
@@ -67,9 +69,17 @@ class BotService : Service() {
             started = true
             acquireWakeLock()
             appendLog("Service started for Clan ID $clan, region $region.")
-            appendLog("Android service foundation is active; bot runtime is NOT integrated.")
-            emitStatus("SERVICE READY • ENGINE NOT CONNECTED")
-            // Deliberately do not report the bot as running until an authorized runtime is integrated.
+            if (!Python.isStarted()) {
+                Python.start(AndroidPlatform(this))
+            }
+            val runtime = Python.getInstance().getModule("nexora_runtime")
+                .callAttr("runtime_status")
+            val pythonVersion = runtime.callAttr("get", "python_version").toString()
+            val engineState = runtime.callAttr("get", "engine").toString()
+            appendLog("Embedded Python runtime ready: Python $pythonVersion.")
+            appendLog("Bot engine state: $engineState.")
+            emitStatus("PYTHON READY • BOT ENGINE NOT CONNECTED")
+            // Python runtime is initialized; the legacy bot payload/bridge is not connected.
         } catch (error: Throwable) {
             started = false
             appendLog("SERVICE START ERROR: ${error.javaClass.simpleName}: ${error.message}")
