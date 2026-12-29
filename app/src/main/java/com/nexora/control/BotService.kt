@@ -11,10 +11,7 @@ import android.os.PowerManager
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 
-/**
- * NEXORA foreground-service foundation.
- * This manages lifecycle and diagnostics only; no bot/runtime is bundled yet.
- */
+/** Foreground lifecycle and Python sender-control bridge for NEXORA. */
 class BotService : Service() {
     companion object {
         const val ACTION_START = "com.nexora.control.action.START"
@@ -29,7 +26,7 @@ class BotService : Service() {
     }
 
     private var wakeLock: PowerManager.WakeLock? = null
-    private var started = false
+    private var serviceActive = false
 
     override fun onCreate() {
         super.onCreate()
@@ -39,11 +36,7 @@ class BotService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> {
-                emitStatus("STOPPED")
-                appendLog("Stop requested by user.")
-                stopEngine()
-            }
+            ACTION_STOP -> stopEngine()
             ACTION_START -> {
                 val clan = intent.getStringExtra(EXTRA_CLAN_ID)?.trim().orEmpty()
                 val region = intent.getStringExtra(EXTRA_REGION)?.trim().orEmpty()
@@ -53,7 +46,8 @@ class BotService : Service() {
                     stopSelfResult(startId)
                     return START_NOT_STICKY
                 }
-                if (!started) startEngine(clan, region, startId)
+                if (!serviceActive) startEngine(clan, region, startId)
+                else appendLog("START ignored: service is already active.")
             }
             else -> {
                 appendLog("Service received no valid action; not restarting.")
@@ -63,26 +57,36 @@ class BotService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun ensurePython(): Python {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(this))
+        return Python.getInstance()
+    }
+
     private fun startEngine(clan: String, region: String, startId: Int) {
         try {
-            startForeground(NOTIFICATION_ID, buildNotification("Service ready — engine not connected"))
-            started = true
+            startForeground(NOTIFICATION_ID, buildNotification("Starting sender bridge…"))
+            serviceActive = true
             acquireWakeLock()
-            appendLog("Service started for Clan ID $clan, region $region.")
-            if (!Python.isStarted()) {
-                Python.start(AndroidPlatform(this))
+            appendLog("START requested • Clan ID " + clan + " • Region " + region + ".")
+            val runtime = ensurePython().getModule("nexora_runtime")
+            val diagnostics = runtime.callAttr("runtime_status")
+            appendLog("Embedded Python " + diagnostics.callAttr("get", "python_version") + ".")
+            val result = runtime.callAttr("start_bot", clan, region)
+            val didStart = result.callAttr("get", "started").toBoolean()
+            val code = result.callAttr("get", "code").toString()
+            val message = result.callAttr("get", "message").toString()
+            appendLog("Sender response: " + code + ".")
+            if (message.isNotBlank() && message != "None") appendLog(message)
+            if (didStart) {
+                emitStatus("RUNNING")
+                updateNotification("Authorized sender running")
+            } else {
+                emitStatus("WAITING FOR AUTHORIZED API")
+                updateNotification("Waiting for authorized API configuration")
             }
-            val runtime = Python.getInstance().getModule("nexora_runtime")
-                .callAttr("runtime_status")
-            val pythonVersion = runtime.callAttr("get", "python_version").toString()
-            val engineState = runtime.callAttr("get", "engine").toString()
-            appendLog("Embedded Python runtime ready: Python $pythonVersion.")
-            appendLog("Bot engine state: $engineState.")
-            emitStatus("PYTHON READY • BOT ENGINE NOT CONNECTED")
-            // Python runtime is initialized; the legacy bot payload/bridge is not connected.
         } catch (error: Throwable) {
-            started = false
-            appendLog("SERVICE START ERROR: ${error.javaClass.simpleName}: ${error.message}")
+            serviceActive = false
+            appendLog("SERVICE START ERROR: " + error.javaClass.simpleName + ": " + error.message)
             emitStatus("SERVICE ERROR")
             releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -91,8 +95,18 @@ class BotService : Service() {
     }
 
     private fun stopEngine() {
-        started = false
+        try {
+            if (Python.isStarted()) {
+                val result = Python.getInstance().getModule("nexora_runtime").callAttr("stop_bot")
+                appendLog(result.callAttr("get", "message").toString())
+            }
+        } catch (error: Throwable) {
+            appendLog("Python stop warning: " + error.javaClass.simpleName + ": " + error.message)
+        }
+        serviceActive = false
         releaseWakeLock()
+        emitStatus("STOPPED")
+        appendLog("Stop completed.")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -101,26 +115,22 @@ class BotService : Service() {
         try {
             val power = getSystemService(POWER_SERVICE) as PowerManager
             if (wakeLock == null) {
-                wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:nexora-engine")
+                wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, packageName + ":nexora-engine")
                     .apply { setReferenceCounted(false) }
             }
             if (wakeLock?.isHeld != true) wakeLock?.acquire(6L * 60L * 60L * 1000L)
             appendLog("Partial CPU WakeLock acquired (maximum 6 hours).")
         } catch (error: Throwable) {
-            appendLog("WakeLock unavailable: ${error.javaClass.simpleName}")
+            appendLog("WakeLock unavailable: " + error.javaClass.simpleName)
         }
     }
 
     private fun releaseWakeLock() {
-        try {
-            if (wakeLock?.isHeld == true) wakeLock?.release()
-        } catch (_: Throwable) {
-        }
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) { }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        appendLog("App removed from Recent Apps; stopping service as configured.")
-        emitStatus("STOPPED")
+        appendLog("App removed from Recent Apps; stopping service.")
         stopEngine()
         super.onTaskRemoved(rootIntent)
     }
@@ -135,35 +145,34 @@ class BotService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID, "NEXORA engine service", NotificationManager.IMPORTANCE_LOW
-            )
+            val channel = NotificationChannel(CHANNEL_ID, "NEXORA engine service", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
     private fun buildNotification(message: String): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
+        else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        return builder
-            .setContentTitle("NEXORA CONTROL")
+        return builder.setContentTitle("NEXORA CONTROL")
             .setContentText(message)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true)
             .build()
     }
 
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
     private fun appendLog(line: String) {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val old = prefs.getString("engine_logs", "").orEmpty()
-        val updated = (old + if (old.isEmpty()) line else "\n$line").takeLast(24000)
+        val updated = (old + if (old.isEmpty()) line else "\n" + line).takeLast(24000)
         prefs.edit().putString("engine_logs", updated).apply()
-        val event = Intent(ACTION_LOG).setPackage(packageName).putExtra("line", line)
-        sendBroadcast(event)
+        sendBroadcast(Intent(ACTION_LOG).setPackage(packageName).putExtra("line", line))
     }
 
     private fun emitStatus(status: String) {
