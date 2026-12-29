@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.gms.google-services")
+    id("com.chaquo.python")
 }
 
 android {
@@ -10,7 +11,11 @@ android {
 
     defaultConfig {
         applicationId = "com.nexora.control"
-        minSdk = 23
+        minSdk = 24
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
@@ -23,6 +28,12 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.11"
     }
 }
 
